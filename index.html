@@ -7,15 +7,16 @@
 <title>Syatibiyyah</title>
 </head>
 <body>
+<a href="Syatibiyyah.pdf">Buka Syatibiyyah.pdf</a>
 <script>
-try {
-  const terakhir = localStorage.getItem("syatibiyyah-terakhir");
-  if (terakhir && new URL(terakhir).pathname !== location.pathname) location.replace(terakhir);
-} catch (e) {}
-</script>
-
-<script>
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const buka = () => location.replace('Syatibiyyah.pdf');
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(buka, buka);
+} else {
+  buka();
+}
 </script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 const AWALAN = 'syatibiyyah-';
-const CACHE = AWALAN + 'v1';
+const CACHE = AWALAN + 'v2';
 const BERKAS = ['./', './index.html'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(BERKAS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(BERKAS).then(() => c.add('./Syatibiyyah.pdf').catch(() => {}))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
