@@ -2,21 +2,84 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Syatibiyyah</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+canvas{display:block;width:100%}
+#status{text-align:center;padding:16px;margin:0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;background:Canvas;padding:10px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #8886}
+button,input{font:inherit;padding:10px 14px}
+input{width:4.5em;text-align:center}
+form{width:100%;display:flex;gap:8px;justify-content:center;align-items:center}
+</style>
 </head>
 <body>
-<a href="Syatibiyyah.pdf">Buka Syatibiyyah.pdf</a>
+<p id="status">Memuat…</p>
+<canvas id="kanvas"></canvas>
+<nav>
+  <form id="cari">
+    <label>Bait <input id="bait" type="number" min="1" max="1173" inputmode="numeric"></label>
+    <button>Buka</button>
+    <span id="rentang"></span>
+  </form>
+  <button id="mundur">Sebelumnya</button>
+  <button id="maju">Berikutnya</button>
+</nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
-const buka = () => location.replace('Syatibiyyah.pdf');
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js')
-    .then(() => navigator.serviceWorker.ready)
-    .then(buka, buka);
-} else {
-  buka();
+const $ = id => document.getElementById(id);
+const KUNCI = 'syatibiyyah-halaman';
+// Bait pertama tiap halaman, mulai halaman PDF ke-9
+const AWAL = [1,10,24,38,49,62,75,88,100,112,124,137,149,162,174,187,200,213,226,238,252,263,274,286,298,312,326,339,350,363,375,386,398,411,424,438,450,464,478,491,504,517,530,544,556,567,581,594,608,621,634,648,662,676,689,702,715,727,740,752,765,778,791,803,816,829,842,856,868,879,891,902,914,925,937,947,958,970,983,995,1007,1018,1031,1043,1055,1067,1080,1093,1106,1118,1130,1142,1155,1167];
+const HAL1 = 9, BAIT_AKHIR = 1173;
+let pdf, halaman = 1, tugas, urutan = 0;
+try { halaman = parseInt(localStorage.getItem(KUNCI), 10) || 1; } catch (e) {}
+
+async function tampil(n) {
+  if (!pdf) return;
+  halaman = Math.min(Math.max(n || 1, 1), pdf.numPages);
+  const giliran = ++urutan;
+  const i = halaman - HAL1;
+  $('rentang').textContent = i >= 0 && i < AWAL.length
+    ? 'Bait ' + AWAL[i] + '–' + (i + 1 < AWAL.length ? AWAL[i + 1] - 1 : BAIT_AKHIR) : '';
+  try { localStorage.setItem(KUNCI, halaman); } catch (e) {}
+  const p = await pdf.getPage(halaman);
+  if (giliran !== urutan) return;
+  if (tugas) { tugas.cancel(); await tugas.promise.catch(() => {}); }
+  if (giliran !== urutan) return;
+  const skala = innerWidth * Math.min(devicePixelRatio, 2) / p.getViewport({scale: 1}).width;
+  const vp = p.getViewport({scale: skala});
+  const k = $('kanvas');
+  k.width = vp.width; k.height = vp.height;
+  tugas = p.render({canvasContext: k.getContext('2d'), viewport: vp});
+  tugas.promise.catch(() => {});
+  scrollTo(0, 0);
 }
+
+$('cari').onsubmit = e => {
+  e.preventDefault();
+  const n = +$('bait').value;
+  if (n < 1 || n > BAIT_AKHIR) return;
+  tampil(HAL1 + AWAL.findLastIndex(a => a <= n));
+  $('bait').blur();
+};
+$('mundur').onclick = () => tampil(halaman - 1);
+$('maju').onclick = () => tampil(halaman + 1);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+(async () => {
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    pdf = await pdfjsLib.getDocument({url: 'Syatibiyyah.pdf', isEvalSupported: false}).promise;
+    $('status').hidden = true;
+    await tampil(halaman);
+  } catch (e) {
+    $('status').textContent = 'PDF gagal dimuat. Pastikan file Syatibiyyah.pdf ada di folder yang sama.';
+  }
+})();
 </script>
 </body>
 </html>
