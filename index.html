@@ -51,7 +51,7 @@ async function tampil(n) {
   if (giliran !== urutan) return;
   if (tugas) { tugas.cancel(); await tugas.promise.catch(() => {}); }
   if (giliran !== urutan) return;
-  const skala = innerWidth * Math.min(devicePixelRatio, 2) / p.getViewport({scale: 1}).width;
+  const skala = 1808 / p.getViewport({scale: 1}).width; // 2x lebar hasil pindaian
   const vp = p.getViewport({scale: skala});
   const k = $('kanvas');
   k.width = vp.width; k.height = vp.height;
@@ -81,15 +81,47 @@ addEventListener('touchend', e => {
   awalX = null;
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) tampil(halaman + (dx > 0 ? 1 : -1));
 }, {passive: true});
+// Saat diperbesar, izinkan geser ke segala arah
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  document.body.style.touchAction = visualViewport.scale > 1.05 ? 'auto' : '';
+});
 $('mundur').onclick = () => tampil(halaman - 1);
 $('maju').onclick = () => tampil(halaman + 1);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+// Ambil PDF dari simpanan; kalau belum ada, unduh sekali sambil menampilkan persentase
+async function ambilPDF() {
+  let simpan, res;
+  try {
+    simpan = await caches.open('pdf-syatibiyyah');
+    res = await simpan.match('Syatibiyyah.pdf');
+  } catch (e) {}
+  if (res) return res.arrayBuffer();
+  res = await fetch('Syatibiyyah.pdf');
+  if (!res.ok) throw new Error(res.status);
+  const total = +res.headers.get('content-length');
+  const baca = res.body.getReader();
+  const potongan = [];
+  let masuk = 0;
+  for (;;) {
+    const {done, value} = await baca.read();
+    if (done) break;
+    potongan.push(value);
+    masuk += value.length;
+    $('status').textContent = 'Mengunduh… ' + (total
+      ? Math.min(100, Math.round(masuk / total * 100)) + '%'
+      : (masuk / 1048576).toFixed(1) + ' MB');
+  }
+  const blob = new Blob(potongan, {type: 'application/pdf'});
+  if (simpan) simpan.put('Syatibiyyah.pdf', new Response(blob)).catch(() => {});
+  return blob.arrayBuffer();
+}
+
 (async () => {
   try {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    pdf = await pdfjsLib.getDocument({url: 'Syatibiyyah.pdf', isEvalSupported: false}).promise;
+    pdf = await pdfjsLib.getDocument({data: await ambilPDF(), isEvalSupported: false}).promise;
     $('status').hidden = true;
     await tampil(halaman);
   } catch (e) {
